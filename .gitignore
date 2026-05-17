@@ -1,0 +1,15 @@
+# Environments
+.env
+venv/
+
+# Personal Data / Application specific
+resumes/
+.user_data/
+applications.db
+scratch/
+screenshots/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class

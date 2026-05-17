@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(venv/Scripts/python *)",
+      "Bash(python -c \"import sys; sys.exit\\(0\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(venv/Scripts/pip list *)",
+      "Bash(ls C:/Users/monik/IdeaProjects/jobapplication/*.py)",
+      "Bash(python -c \"import vision_agent; print\\('vision_agent OK'\\)\")",
+      "Bash(python -c ':*)",
+      "Bash(python web_app.py)",
+      "Bash(netstat -ano)",
+      "Bash(findstr :8000)",
+      "Bash(findstr LISTENING)",
+      "Bash(taskkill /PID 41988 /F)",
+      "Bash(cmd /c \"taskkill /PID 41988 /F\")",
+      "Bash(cmd /c \"taskkill /PID 41988 /F 2>&1\")",
+      "Bash(powershell -Command \"Stop-Process -Id 41988 -Force -ErrorAction SilentlyContinue; Write-Host 'done'\")",
+      "Bash(powershell -Command \"Stop-Process -Id 31116 -Force -ErrorAction SilentlyContinue; Write-Host 'stopped'\")",
+      "Bash(python main.py chat)"
+    ]
+  }
+}

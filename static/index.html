@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Application Agent</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --sidebar-w: 260px;
+      --sidebar-bg: #1a1f2e;
+      --sidebar-border: #2d3548;
+      --primary: #4f8ef7;
+      --primary-dark: #3b76e8;
+      --bg: #f0f4f8;
+      --chat-bg: #ffffff;
+      --user-bubble: #4f8ef7;
+      --agent-bubble: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+
+    body { display: flex; height: 100vh; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-right: 1px solid var(--sidebar-border);
+    }
+
+    .sidebar-header {
+      padding: 20px 16px 12px;
+      border-bottom: 1px solid var(--sidebar-border);
+    }
+
+    .sidebar-header h1 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: .3px;
+    }
+
+    .model-badge {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: rgba(79,142,247,.2);
+      color: var(--primary);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .4px;
+    }
+
+    /* Upload */
+    .upload-section { padding: 14px 12px; border-bottom: 1px solid var(--sidebar-border); }
+
+    .upload-zone {
+      border: 1.5px dashed #3d4a63;
+      border-radius: 10px;
+      padding: 16px 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      color: #8a9ab5;
+      font-size: 12px;
+    }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: var(--primary); background: rgba(79,142,247,.06); color: var(--primary); }
+    .upload-zone .icon { font-size: 22px; display: block; margin-bottom: 6px; }
+    #file-input { display: none; }
+
+    /* File list */
+    .section-title { padding: 12px 14px 6px; font-size: 10px; font-weight: 700; color: #4a5568; letter-spacing: .8px; text-transform: uppercase; }
+
+    .file-list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      color: #a0aec0;
+      transition: background .15s, color .15s;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .file-item:hover { background: #252d40; color: #fff; }
+    .file-item.active { background: rgba(79,142,247,.15); color: var(--primary); }
+    .file-item .file-icon { font-size: 14px; flex-shrink: 0; }
+    .file-item .file-name { overflow: hidden; text-overflow: ellipsis; }
+
+    /* Screenshots */
+    .screenshots-grid { padding: 0 8px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .ss-thumb {
+      aspect-ratio: 16/9;
+      border-radius: 6px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 1px solid var(--sidebar-border);
+      transition: transform .15s;
+    }
+    .ss-thumb:hover { transform: scale(1.04); }
+    .ss-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* ── Main ── */
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    .topbar {
+      padding: 12px 20px;
+      background: var(--chat-bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .topbar-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .status-dot { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+    .dot.thinking { background: #f59e0b; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* Messages */
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    .msg { display: flex; gap: 10px; max-width: 80%; }
+    .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+    .msg.agent, .msg.system, .msg.result, .msg.error, .msg.input-needed { align-self: flex-start; }
+    .msg.system { align-self: center; max-width: 100%; }
+
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; flex-shrink: 0; margin-top: 2px;
+    }
+    .avatar.agent { background: #e8f0fe; }
+    .avatar.user  { background: var(--user-bubble); }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      font-size: 13.5px;
+      line-height: 1.6;
+      box-shadow: var(--shadow);
+      word-break: break-word;
+    }
+    .msg.user  .bubble { background: var(--user-bubble); color: #fff; border-bottom-right-radius: 4px; }
+    .msg.agent .bubble { background: var(--agent-bubble); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg.system .bubble { background: transparent; color: var(--text-muted); font-size: 12px; text-align: center; border: none; box-shadow: none; padding: 2px 0; }
+    .msg.result .bubble { background: #f0fdf4; border: 1px solid #86efac; border-bottom-left-radius: 4px; }
+    .msg.error  .bubble { background: #fef2f2; border: 1px solid #fca5a5; color: #dc2626; border-bottom-left-radius: 4px; }
+
+    /* Input needed banner */
+    .input-needed-banner {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #92400e;
+      width: 100%;
+      max-width: 560px;
+    }
+    .input-needed-banner p { margin-bottom: 10px; }
+    .input-needed-banner button {
+      padding: 6px 16px;
+      border-radius: 6px;
+      border: none;
+      background: #f59e0b;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .input-needed-banner button:hover { background: #d97706; }
+
+    /* Typing indicator */
+    .typing { display: flex; gap: 4px; padding: 14px; align-items: center; }
+    .typing span { width: 6px; height: 6px; background: var(--text-muted); border-radius: 50%; animation: bounce .9s infinite; }
+    .typing span:nth-child(2) { animation-delay: .15s; }
+    .typing span:nth-child(3) { animation-delay: .3s; }
+    @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+
+    /* Screenshot toast */
+    .ss-toast {
+      background: #f0fdf4; border: 1px solid #86efac;
+      border-radius: 8px; padding: 8px 12px;
+      font-size: 12px; color: #166534;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .ss-toast img { height: 40px; border-radius: 4px; cursor: pointer; }
+
+    /* Markdown styles inside bubbles */
+    .bubble h1,.bubble h2,.bubble h3 { margin: .4em 0 .2em; font-size: 1em; }
+    .bubble p  { margin: .3em 0; }
+    .bubble ul,.bubble ol { padding-left: 1.3em; margin: .3em 0; }
+    .bubble li { margin: .15em 0; }
+    .bubble code { background: rgba(0,0,0,.07); border-radius: 3px; padding: 1px 5px; font-size: .88em; font-family: monospace; }
+    .bubble pre code { display: block; padding: 8px; overflow-x: auto; }
+    .bubble strong { font-weight: 600; }
+    .bubble a { color: var(--primary); }
+
+    /* ── Input area ── */
+    .input-area {
+      padding: 14px 20px;
+      background: var(--chat-bg);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .input-wrap {
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: border-color .2s;
+    }
+    .input-wrap:focus-within { border-color: var(--primary); }
+
+    #msg-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      font-family: inherit;
+      resize: none;
+      max-height: 140px;
+      outline: none;
+      line-height: 1.5;
+    }
+
+    .attach-btn {
+      padding: 8px 10px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 18px;
+      color: var(--text-muted);
+      transition: color .15s;
+      align-self: flex-end;
+      margin-bottom: 2px;
+    }
+    .attach-btn:hover { color: var(--primary); }
+
+    .send-btn {
+      width: 40px; height: 40px;
+      border-radius: 10px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background .15s, transform .1s;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .send-btn:hover { background: var(--primary-dark); }
+    .send-btn:active { transform: scale(.95); }
+    .send-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <h1>🤖 Job Agent</h1>
+    <span class="model-badge" id="model-label">loading...</span>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-section">
+    <div class="upload-zone" id="upload-zone">
+      <span class="icon">📎</span>
+      Drop resume here or click to upload<br>
+      <small style="opacity:.7">PDF · DOCX · TXT</small>
+    </div>
+    <input type="file" id="file-input" accept=".pdf,.docx,.doc,.txt" multiple />
+  </div>
+
+  <!-- Uploaded files -->
+  <div class="section-title">Documents</div>
+  <div class="file-list" id="file-list">
+    <div style="color:#4a5568;font-size:12px;padding:8px 8px;">No files uploaded yet</div>
+  </div>
+
+  <!-- Screenshots -->
+  <div class="section-title">Screenshots</div>
+  <div class="screenshots-grid" id="screenshots-grid">
+    <div style="color:#4a5568;font-size:11px;padding:4px 0;grid-column:1/-1;">None yet</div>
+  </div>
+</aside>
+
+<!-- ── Main chat ── -->
+<main class="main">
+  <div class="topbar">
+    <span class="topbar-title">Job Application Agent</span>
+    <div class="status-dot">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Ready</span>
+    </div>
+  </div>
+
+  <div class="messages" id="messages"></div>
+
+  <div class="input-area">
+    <div class="input-wrap">
+      <button class="attach-btn" id="attach-btn" title="Upload document">📎</button>
+      <textarea id="msg-input" placeholder="Type a message… (Shift+Enter for new line)" rows="1"></textarea>
+    </div>
+    <button class="send-btn" id="send-btn" title="Send">➤</button>
+  </div>
+</main>
+
+<script>
+  // ── Config ──────────────────────────────────────────────────────────────────
+  const WS_URL   = `ws://${location.host}/ws`;
+  const UPLOAD_URL = '/upload';
+  const API_SS   = '/api/screenshots';
+  const API_RES  = '/api/resumes';
+
+  // ── State ───────────────────────────────────────────────────────────────────
+  let ws;
+  let activeResumePath = null;
+  let waitingForInput  = false;
+
+  // ── DOM refs ─────────────────────────────────────────────────────────────────
+  const messagesEl   = document.getElementById('messages');
+  const msgInput     = document.getElementById('msg-input');
+  const sendBtn      = document.getElementById('send-btn');
+  const statusDot    = document.getElementById('status-dot');
+  const statusText   = document.getElementById('status-text');
+  const fileList     = document.getElementById('file-list');
+  const ssGrid       = document.getElementById('screenshots-grid');
+  const uploadZone   = document.getElementById('upload-zone');
+  const fileInput    = document.getElementById('file-input');
+  const attachBtn    = document.getElementById('attach-btn');
+  const modelLabel   = document.getElementById('model-label');
+
+  // ── WebSocket ────────────────────────────────────────────────────────────────
+  function connect() {
+    ws = new WebSocket(WS_URL);
+
+    ws.onopen = () => setStatus('ready', 'Connected');
+
+    ws.onclose = () => {
+      setStatus('error', 'Disconnected');
+      setTimeout(connect, 3000);
+    };
+
+    ws.onerror = () => setStatus('error', 'Connection error');
+
+    ws.onmessage = ({ data }) => {
+      const msg = JSON.parse(data);
+      handleMessage(msg);
+    };
+  }
+
+  function send(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  }
+
+  // ── Message rendering ────────────────────────────────────────────────────────
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case 'system':
+        detectModel(msg.content);
+        appendMsg('system', msg.content);
+        break;
+      case 'message':
+        appendMsg('agent', msg.content);
+        break;
+      case 'result':
+        appendMsg('result', msg.content);
+        break;
+      case 'error':
+        appendMsg('error', msg.content);
+        break;
+      case 'status':
+        updateStatus(msg.content);
+        break;
+      case 'input_needed':
+        appendInputNeeded(msg.content);
+        break;
+      case 'screenshot':
+        appendScreenshot(msg.content, msg.url);
+        refreshScreenshots();
+        break;
+    }
+  }
+
+  function appendMsg(type, content) {
+    const wrapper = document.createElement('div');
+    wrapper.className = `msg ${type}`;
+
+    if (type === 'agent' || type === 'result') {
+      const av = document.createElement('div');
+      av.className = 'avatar agent';
+      av.textContent = '🤖';
+      wrapper.appendChild(av);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    if (type === 'system') {
+      bubble.textContent = content;
+    } else {
+      bubble.innerHTML = marked.parse(content);
+    }
+
+    wrapper.appendChild(bubble);
+    messagesEl.appendChild(wrapper);
+    scrollDown();
+  }
+
+  function appendInputNeeded(content) {
+    waitingForInput = true;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'msg input-needed';
+    wrapper.id = 'input-needed-banner';
+
+    const banner = document.createElement('div');
+    banner.className = 'input-needed-banner';
+    banner.innerHTML = `
+      <p>⚠️ <strong>Manual step required:</strong> ${content}</p>
+      <button onclick="respondDone()">✅ Done — Continue</button>
+    `;
+    wrapper.appendChild(banner);
+    messagesEl.appendChild(wrapper);
+    scrollDown();
+  }
+
+  function appendScreenshot(name, url) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'msg agent';
+    const av = document.createElement('div');
+    av.className = 'avatar agent';
+    av.textContent = '🤖';
+
+    const toast = document.createElement('div');
+    toast.className = 'ss-toast';
+    toast.innerHTML = `
+      📸 <strong>Screenshot saved:</strong> ${name}
+      <img src="${url}" alt="${name}" onclick="window.open('${url}','_blank')" title="Click to view full size"/>
+    `;
+
+    wrapper.appendChild(av);
+    wrapper.appendChild(toast);
+    messagesEl.appendChild(wrapper);
+    scrollDown();
+  }
+
+  function respondDone() {
+    if (!waitingForInput) return;
+    waitingForInput = false;
+    const banner = document.getElementById('input-needed-banner');
+    if (banner) banner.remove();
+    send({ type: 'user_input', text: 'done' });
+    appendMsg('user', 'Done — continuing...');
+  }
+
+  function showTypingIndicator(label) {
+    removeTypingIndicator();
+    const wrapper = document.createElement('div');
+    wrapper.className = 'msg agent';
+    wrapper.id = 'typing-indicator';
+    const av = document.createElement('div');
+    av.className = 'avatar agent';
+    av.textContent = '🤖';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div><span style="font-size:12px;color:var(--text-muted);margin-left:4px">${label}</span>`;
+    wrapper.appendChild(av);
+    wrapper.appendChild(bubble);
+    messagesEl.appendChild(wrapper);
+    scrollDown();
+  }
+
+  function removeTypingIndicator() {
+    const el = document.getElementById('typing-indicator');
+    if (el) el.remove();
+  }
+
+  function updateStatus(content) {
+    if (content === 'ready') {
+      statusDot.className = 'dot';
+      statusText.textContent = 'Ready';
+      sendBtn.disabled = false;
+      removeTypingIndicator();
+    } else if (content === 'thinking') {
+      statusDot.className = 'dot thinking';
+      statusText.textContent = 'Thinking...';
+      sendBtn.disabled = true;
+      showTypingIndicator('Thinking...');
+    } else {
+      statusDot.className = 'dot thinking';
+      statusText.textContent = content;
+      showTypingIndicator(content);
+    }
+
+    // Extract model from status if present
+    const m = content.match(/Model:\s*\*\*(.+?)\*\*/);
+    if (m) modelLabel.textContent = m[1];
+  }
+
+  function setStatus(type, text) {
+    statusDot.className = type === 'error' ? 'dot' : 'dot';
+    if (type === 'error') statusDot.style.background = '#ef4444';
+    else statusDot.style.background = '';
+    statusText.textContent = text;
+  }
+
+  function scrollDown() {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  // ── Send message ─────────────────────────────────────────────────────────────
+  function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+    appendMsg('user', text);
+    send({ type: 'message', text });
+    msgInput.value = '';
+    msgInput.style.height = 'auto';
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+
+  msgInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  msgInput.addEventListener('input', () => {
+    msgInput.style.height = 'auto';
+    msgInput.style.height = Math.min(msgInput.scrollHeight, 140) + 'px';
+  });
+
+  // ── File upload ──────────────────────────────────────────────────────────────
+  attachBtn.addEventListener('click', () => fileInput.click());
+  uploadZone.addEventListener('click', () => fileInput.click());
+
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) uploadFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  async function uploadFiles(files) {
+    for (const file of files) {
+      appendMsg('system', `Uploading ${file.name}...`);
+      const form = new FormData();
+      form.append('file', file);
+
+      try {
+        const res  = await fetch(UPLOAD_URL, { method: 'POST', body: form });
+        const data = await res.json();
+
+        if (data.error) {
+          appendMsg('error', data.error);
+          continue;
+        }
+
+        addFileToSidebar(data.filename, data.path);
+        appendMsg('system', `Uploaded **${data.filename}** — click it in the sidebar to set as active resume.`);
+
+      } catch (err) {
+        appendMsg('error', `Upload failed: ${err.message}`);
+      }
+    }
+  }
+
+  function addFileToSidebar(name, path) {
+    // Remove placeholder
+    const placeholder = fileList.querySelector('div');
+    if (placeholder && placeholder.textContent.includes('No files')) placeholder.remove();
+
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.dataset.path = path;
+    item.innerHTML = `<span class="file-icon">${name.endsWith('.pdf') ? '📄' : name.endsWith('.txt') ? '📝' : '📃'}</span>
+                      <span class="file-name" title="${name}">${name}</span>`;
+
+    item.addEventListener('click', () => setResume(path, name, item));
+    fileList.appendChild(item);
+  }
+
+  function setResume(path, name, el) {
+    document.querySelectorAll('.file-item').forEach(i => i.classList.remove('active'));
+    el.classList.add('active');
+    activeResumePath = path;
+    send({ type: 'set_resume', path });
+    appendMsg('system', `Active resume: **${name}**`);
+  }
+
+  // ── Screenshots ──────────────────────────────────────────────────────────────
+  async function refreshScreenshots() {
+    try {
+      const res  = await fetch(API_SS);
+      const data = await res.json();
+      if (!data.length) return;
+
+      ssGrid.innerHTML = '';
+      data.slice(0, 6).forEach(ss => {
+        const el = document.createElement('div');
+        el.className = 'ss-thumb';
+        el.title = ss.name;
+        el.innerHTML = `<img src="${ss.url}" alt="${ss.name}" />`;
+        el.addEventListener('click', () => window.open(ss.url, '_blank'));
+        ssGrid.appendChild(el);
+      });
+    } catch (_) {}
+  }
+
+  async function loadExistingResumes() {
+    try {
+      const res  = await fetch(API_RES);
+      const data = await res.json();
+      data.forEach(f => addFileToSidebar(f.name, f.path));
+    } catch (_) {}
+  }
+
+  // Extract model from connected message
+  function detectModel(content) {
+    const m = content.match(/Model:\s*\*\*(.+?)\*\*/);
+    if (m) modelLabel.textContent = m[1];
+  }
+
+  // ── Init ─────────────────────────────────────────────────────────────────────
+  connect();
+  loadExistingResumes();
+  refreshScreenshots();
+  setInterval(refreshScreenshots, 15000);
+</script>
+</body>
+</html>
