@@ -1,4 +1,4 @@
-# Job Application Agent
+# Job Application Agent (Work in Progress)
 
 An AI-powered job application agent that searches LinkedIn, tailors your resume, and applies to jobs automatically — including company-specific portals. Available as a **web app** (recommended) or terminal CLI. Supports Claude, GPT, and Gemini models.
 
